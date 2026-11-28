@@ -35,8 +35,9 @@ alter table public.deals add column if not exists kind text not null default 're
 
 -- Guard against a typo'd kind silently creating a phantom deal list that the
 -- UI would never show. Adding a tool means adding its slug here.
+-- 'property' is the Portfolio page: one row per property the user owns.
 alter table public.deals drop constraint if exists deals_kind_check;
-alter table public.deals add  constraint deals_kind_check check (kind in ('rental', 'flip'));
+alter table public.deals add  constraint deals_kind_check check (kind in ('rental', 'flip', 'property'));
 
 -- The uniqueness rule moves from (user, name) to (user, tool, name). Dropping
 -- the old constraint first is what lets one address exist as both a rental deal

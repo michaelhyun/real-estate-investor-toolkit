@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { monthlyPI, loanBalance, simulate } from '../src/mortgage';
 import { compute, defaultDealState } from '../src/rental';
-import { metrics } from '../src/portfolio';
+import { metrics, dealFromProperty, summaryFromDeal, type PropertyState } from '../src/portfolio';
 
 describe('mortgage anchors', () => {
   it('standard 30-yr P&I formula', () => {
@@ -151,5 +151,28 @@ describe('property tax and insurance, yearly', () => {
     expect(line('ins')).toBeCloseTo(120, 6);
     s.price = 800000; s.units.tax = '%p'; s.expenses.tax = 1.25;
     expect(line('tax')).toBeCloseTo(800000 * 0.0125 / 12, 6);
+  });
+});
+
+describe('portfolio: a property and its rental sheet', () => {
+  const elaine: PropertyState = {
+    name: '932 Elaine Avenue', dateAcq: '2022-01-08', ownPct: 100, price: 960000, down: 0, other: 0,
+    value: 1160000, loan: 607193, rate: 3.5, pay: 3008.6,
+    income: { v: 3875, unit: 'mo' }, opex: { v: 120, unit: 'mo' },
+    taxes: { v: 1263.22, unit: 'mo' }, ins: { v: 0, unit: 'mo' }, cfOverride: null,
+  };
+  it('builds a sheet whose cash flow matches the summary', () => {
+    const deal = dealFromProperty(elaine);
+    /* no down payment on record: backed out of the payment, a 30% down loan */
+    expect(deal.downPct).toBeCloseTo(30.21, 1);
+    const back = { ...elaine, ...summaryFromDeal(deal) };
+    expect(metrics(back, 0).cfM).toBeCloseTo(metrics(elaine, 0).cfM, -1);
+    expect(back.pay).toBeCloseTo(3008.6, -1);
+    expect(back.down).toBeCloseTo(290016, -2);
+  });
+  it('keeps a known down payment and hands back a stored sheet untouched', () => {
+    expect(dealFromProperty({ ...elaine, down: 192000 }).downPct).toBe(20);
+    const deal = dealFromProperty(elaine);
+    expect(dealFromProperty({ ...elaine, uw: deal })).toBe(deal);
   });
 });

@@ -12,4 +12,8 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
 const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
+/* Read before the client starts: it consumes the hash of a password-reset link,
+   and the login page needs to know it was opened from one. */
+export const openedFromRecovery = typeof window !== 'undefined' && /type=recovery/.test(window.location.hash);
+
 export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null;

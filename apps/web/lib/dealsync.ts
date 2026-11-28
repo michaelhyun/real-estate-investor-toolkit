@@ -7,7 +7,10 @@
    same house underwritten twice — once as a rental, once as a flip — from
    colliding on save. It's a store factory rather than a `kind` argument on each
    function because fetching under one kind and pushing under another would make
-   deals silently vanish; naming the kind once per tool makes that unwritable. */
+   deals silently vanish; naming the kind once per tool makes that unwritable.
+
+   The Portfolio page keeps its properties in the same table under the kind
+   'property': one row per property, titled by its address like a deal. */
 
 import type { SyncableDeal, RemoteDealRecord } from '@reit/core';
 import { supabase } from './supabase';
@@ -16,7 +19,7 @@ export type { RemoteDealRecord, SyncableDeal } from '@reit/core';
 export { mergeDeals } from '@reit/core';
 
 /** Must match the `deals_kind_check` constraint in supabase/schema.sql. */
-export type DealKind = 'rental' | 'flip';
+export type DealKind = 'rental' | 'flip' | 'property';
 
 export interface DealStore<T extends SyncableDeal> {
   fetch(): Promise<RemoteDealRecord<T>[]>;

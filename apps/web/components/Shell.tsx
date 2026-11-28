@@ -6,7 +6,7 @@
    list behind a menu button, so the nav survives on a phone. */
 
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from './auth';
@@ -64,8 +64,32 @@ function Brand() {
   );
 }
 
+/* The toolkit is for signed-in people only. Every page but the login page
+   waits for the stored session, then sends a signed-out visitor to sign in and
+   remembers where they were headed. A build with no backend has no accounts,
+   so it stays open. */
+function useGate(pathname: string) {
+  const { user, ready } = useAuth();
+  const router = useRouter();
+  const onLogin = pathname.startsWith('/login');
+  const locked = !!supabase && !onLogin && !user;
+  useEffect(() => {
+    if (!locked || !ready) return;
+    const q = new URLSearchParams();
+    const here = `${window.location.pathname}${window.location.search}`;
+    /* a Google sign-in that failed comes back to the home page with the reason */
+    const why = new URLSearchParams(window.location.search).get('error_description');
+    if (why) q.set('error_description', why);
+    else if (here !== '/') q.set('next', here);
+    const qs = q.toString();
+    router.replace(`/login/${qs ? `?${qs}` : ''}`);
+  }, [locked, ready, router]);
+  return { onLogin, locked };
+}
+
 export function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const { onLogin, locked } = useGate(pathname);
   const current = TOOLS.find(t => pathname.startsWith(t.href)) || null;
   const [navOpen, setNavOpen] = useState(false);
   const navRef = useRef<HTMLDivElement>(null);
@@ -83,6 +107,17 @@ export function Shell({ children }: { children: React.ReactNode }) {
     `flex items-center gap-3 rounded-full px-3 py-2 text-[0.9375rem] font-semibold no-underline transition-colors hover:no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
       on ? 'bg-primary text-white shadow-[0_2px_8px_rgba(60,91,246,0.45)] hover:text-white'
          : 'text-white/75 hover:bg-white/10 hover:text-white'}`;
+
+  /* signed out: the login page stands alone, and nothing else is drawn */
+  if (locked) return <div className="min-h-screen" aria-busy="true" />;
+  if (onLogin && supabase) {
+    return (
+      <div className="min-h-screen">
+        <header className="flex items-center bg-navy px-4 py-2.5 min-[900px]:px-10 min-[900px]:py-4"><Brand /></header>
+        <main className="mx-auto w-full max-w-[1240px] px-4 py-5 min-[900px]:py-8">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen min-[900px]:grid min-[900px]:grid-cols-[240px_minmax(0,1fr)]">

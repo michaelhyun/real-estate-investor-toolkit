@@ -11,6 +11,9 @@
      with a recovery session, the auth listener sees PASSWORD_RECOVERY, and
      the form flips to "set a new password".
 
+   The toolkit is gated: every other page sends a signed-out visitor here, with
+   `?next=` naming the page they wanted, and signing in takes them back to it.
+
    Google needs no verification email, because Google has already verified the
    address. Every link Supabase emails or redirects to is told to come back to
    the origin the page is on, so it works on the live domain and in dev alike;
@@ -18,7 +21,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { supabase } from '../../lib/supabase';
+import { supabase, openedFromRecovery } from '../../lib/supabase';
 import { useAuth } from '../../components/auth';
 import { toast } from '../../components/toast';
 import { Card } from '@/components/ui/card';
@@ -30,7 +33,7 @@ import { cn } from '@/lib/utils';
 type Mode = 'signin' | 'signup' | 'verify' | 'forgot' | 'recovery';
 
 const COPY: Record<Mode, { title: string; sub: string; cta: string }> = {
-  signin: { title: 'Sign in', sub: 'Your saved deals follow your account to any device.', cta: 'Sign in' },
+  signin: { title: 'Sign in', sub: 'Sign in to use the toolkit. Your saved deals follow your account to any device.', cta: 'Sign in' },
   signup: { title: 'Create account', sub: 'Free. Deals saved on this device sync to the account the first time you sign in.', cta: 'Create account' },
   verify: { title: 'Check your email', sub: '', cta: 'I have confirmed it. Sign in' },
   forgot: { title: 'Reset password', sub: 'We will email you a link that lets you set a new one.', cta: 'Send reset link' },
@@ -51,7 +54,13 @@ function explain(e: any): string {
 export default function LoginPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const [mode, setMode] = useState<Mode>('signin');
+  const [mode, setMode] = useState<Mode>(openedFromRecovery ? 'recovery' : 'signin');
+  /* the page the visitor was headed for; only a path on this site is accepted */
+  const [next, setNext] = useState('/deal/');
+  useEffect(() => {
+    const n = new URLSearchParams(window.location.search).get('next');
+    if (n && /^\/(?!\/)/.test(n) && !n.startsWith('/login')) setNext(n);
+  }, []);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,6 +81,10 @@ export default function LoginPage() {
     if (why) setNotice({ kind: 'err', text: /expired|invalid/i.test(why) ? 'That link has expired or was already used. Ask for a new one below.' : why.replace(/\+/g, ' ') });
   }, []);
 
+  /* already signed in (or just came back from Google): on to the tools */
+  const leaving = !!user && (mode === 'signin' || mode === 'signup');
+  useEffect(() => { if (leaving) router.replace(next); }, [leaving, next, router]);
+
   if (!supabase) {
     return (
       <div className="mx-auto mt-8 max-w-[400px]">
@@ -91,7 +104,7 @@ export default function LoginPage() {
     if (busy || !supabase) return;
     setBusy(true);
     setNotice(null);
-    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here('/deal/') } });
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here(next) } });
     /* on success the browser is already on its way to Google; only a failure comes back here */
     if (error) { setNotice({ kind: 'err', text: explain(error) }); setBusy(false); }
   }
@@ -121,13 +134,13 @@ export default function LoginPage() {
           throw error;
         }
         toast('Signed in');
-        router.push('/deal');
+        router.push(next);
       } else if (mode === 'signup') {
         const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: here('/login/') } });
         if (error) throw error;
         /* Supabase answers an existing address with a user that has no identities, to avoid leaking who has an account */
         if (data.user && data.user.identities && data.user.identities.length === 0) throw new Error('already registered');
-        if (data.session) { toast('Account created'); router.push('/deal'); }
+        if (data.session) { toast('Account created'); router.push(next); }
         else setMode('verify');
       } else if (mode === 'forgot') {
         const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: here('/login/') });
@@ -137,7 +150,7 @@ export default function LoginPage() {
         const { error } = await supabase.auth.updateUser({ password });
         if (error) throw error;
         toast('Password updated');
-        router.push('/deal');
+        router.push(next);
       }
     } catch (e: any) {
       setNotice({ kind: 'err', text: explain(e) });
@@ -145,6 +158,8 @@ export default function LoginPage() {
       setBusy(false);
     }
   }
+
+  if (leaving) return <div aria-busy="true" />;
 
   const showEmail = mode === 'signin' || mode === 'signup' || mode === 'forgot';
   const showPassword = mode === 'signin' || mode === 'signup' || mode === 'recovery';
@@ -166,9 +181,6 @@ export default function LoginPage() {
             </p>
           </div>
 
-          {user && mode !== 'recovery' && (
-            <p className="rounded-md bg-success-soft px-3 py-2 text-sm text-ink-strong">Already signed in as <b>{user.email}</b>.</p>
-          )}
 
           {showGoogle && (
             <>
@@ -224,7 +236,7 @@ export default function LoginPage() {
         </form>
       </Card>
       <p className="mt-3 px-1 text-[0.8125rem] leading-snug text-muted-foreground">
-        No account is needed to use the tools. Signing in backs your saved deals up and syncs them across devices.
+        The toolkit is free. An account keeps your saved deals backed up and in sync across your devices.
       </p>
     </div>
   );

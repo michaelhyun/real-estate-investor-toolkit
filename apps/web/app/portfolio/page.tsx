@@ -4,35 +4,49 @@
    (portfolio.v1, reads rentalDeals.v3). Built from components/calc.
 
    Four headline figures, then one table that is also the leaderboard: rows
-   are ranked, the top three are numbered, and the return on equity column
-   carries a bar so the ranking reads at a glance. Adding or editing a
-   property happens in a popup with the same field rows as the calculators. */
+   are ranked and the top three are numbered.
+
+   Adding or editing a property happens in a popup that is the Deal Analyzer's
+   rental sheet, so cash flow and cash-on-cash come from the same itemized
+   underwriting. Above the sheet sit the four things only the portfolio knows:
+   date acquired, ownership share, today's value and today's loan balance. A
+   new property can start from a rental deal saved in the Deal Analyzer. */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  metrics, migrate, monthlyPI, money, money0,
-  type PropertyState, type UnitValue, type DealState,
+  metrics, migrate, money, money0, defaultDealState, dealFromProperty, summaryFromDeal,
+  type PropertyState, type DealState,
 } from '@reit/core';
+import { RentalAnalyzer, normalizeDeal } from '../../components/RentalAnalyzer';
 import { loadJSON, saveJSON } from '../../components/ui';
-import { Panel, Field, Line, SectionLabel, NumberField, Segmented, Stat, Note, InfoTip } from '../../components/calc';
+import { Panel, NumberField, Stat, Note, InfoTip } from '../../components/calc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { toast } from '../../components/toast';
+import { useAuth } from '../../components/auth';
+import { dealStore, mergeDeals } from '../../lib/dealsync';
 import { Icon } from '../../components/Icon';
 import { cn } from '@/lib/utils';
 
 const PKEY = 'portfolio.v1';
+/* the account-side copy: one row per property, keyed by its address */
+const cloud = dealStore<PropertyState>('property');
 const RENTAL_DEALS_KEY = 'rentalDeals.v3';
 /* Podium places are shown as a numbered badge. */
 const PODIUM = 3;
 /* Under this return on equity, with real equity behind it, a property is "lazy". */
 const LAZY_ROE = 6, LAZY_EQUITY = 25000;
 const pctf = (n: number, d = 1) => (isFinite(n) ? n.toFixed(d) : '—') + '%';
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/* "2022-01-08" as "Jan 8, 2022", read as written so no time zone can shift the day */
+const dateLabel = (iso: string) => {
+  const [y, mo, d] = iso.split('-').map(Number);
+  return y && mo && d ? `${MONTHS[mo - 1]} ${d}, ${y}` : iso;
+};
 
 type SortBy = 'roe' | 'coc' | 'cf' | 'equity';
-type UnitKey = 'income' | 'opex' | 'taxes' | 'ins';
 
 const EMPTY: PropertyState = {
   name: '', dateAcq: '', ownPct: 100, price: 0, down: 0, other: 0,
@@ -52,21 +66,49 @@ export default function PortfolioPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);  /* index into props */
   const [m, setM] = useState<PropertyState>(EMPTY);
+  /* the sheet in the popup: what it started from, and what it holds now */
+  const [sheet, setSheet] = useState<{ key: number; initial: DealState }>({ key: 0, initial: defaultDealState() });
+  const live = useRef<DealState>(sheet.initial);
+  const [, bump] = useState(0);
 
   useEffect(() => {
     setProps((loadJSON<any[]>(PKEY) || []).map(migrate));
-    setDeals(loadJSON<DealState[]>(RENTAL_DEALS_KEY) || []);
+    setDeals((loadJSON<any[]>(RENTAL_DEALS_KEY) || []).map(normalizeDeal));
     setNow(Date.now());
     setHydrated(true);
   }, []);
   useEffect(() => { if (hydrated) saveJSON(PKEY, props); }, [props, hydrated]);
 
+  /* ---------- account sync ----------
+     The same rule as saved deals: once per sign-in, pull the account's
+     properties and merge them with this browser's, newest save winning per
+     address. After that each save and removal is mirrored up on its own. */
+  const { user } = useAuth();
+  const syncedFor = useRef<string | null>(null);
+  useEffect(() => { if (!user) syncedFor.current = null; }, [user]);
+  useEffect(() => {
+    if (!hydrated || !user || syncedFor.current === user.id) return;
+    syncedFor.current = user.id;
+    (async () => {
+      try {
+        const remote = await cloud.fetch();
+        const { merged, toPush } = mergeDeals(props.filter(p => p.name), remote);
+        setProps(merged.map(migrate));
+        if (toPush.length) await cloud.push(user.id, toPush);
+      } catch {
+        syncedFor.current = null;
+        toast('Could not sync the portfolio. It is safe in this browser');
+      }
+    })();
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [hydrated, user]);
+
   const setField = <K extends keyof PropertyState>(k: K, v: PropertyState[K]) =>
     setM(prev => ({ ...prev, [k]: v }));
-  const setUnitValue = (k: UnitKey, uv: UnitValue) => setM(prev => ({ ...prev, [k]: uv }));
 
   const at = now || Date.now();
-  const mm = useMemo(() => metrics(m, at), [m, at]);
+  /* the popup's returns: the sheet's figures on top of the portfolio's own */
+  const mm = metrics({ ...m, ...summaryFromDeal(live.current) }, at);
 
   const sortKey = (p: PropertyState) => {
     const x = metrics(p, at);
@@ -90,18 +132,33 @@ export default function PortfolioPage() {
   const bRoe = teq > 0 ? tret / teq * 100 : NaN;
   const bCoc = tinv > 0 ? (tcf * 12) / tinv * 100 : NaN;
 
-  const maxRoe = Math.max(...rows.filter(r => isFinite(r.x.roe)).map(r => r.x.roe), 1);
   const isLazy = (x: ReturnType<typeof metrics>) => isFinite(x.roe) && x.roe < LAZY_ROE && x.equityShare > LAZY_EQUITY;
   const lazy = rows.filter(r => isLazy(r.x));
 
-  function openModal(idx: number | null, prefill?: PropertyState) {
+  function startSheet(d: DealState) {
+    live.current = d;
+    setSheet(prev => ({ key: prev.key + 1, initial: d }));
+  }
+  function openModal(idx: number | null) {
     setEditing(idx);
-    setM(prefill ?? (idx != null ? { ...props[idx] } : { ...EMPTY }));
+    const p = idx != null ? props[idx] : { ...EMPTY };
+    setM({ ...p });
+    startSheet(idx != null ? dealFromProperty(p) : { ...defaultDealState(), rehab: 0, closing: 0 });
     setModalOpen(true);
   }
   function saveModal() {
-    if (!m.name.trim()) { toast('Give the property a name'); return; }
-    const clean = { ...m, name: m.name.trim() };
+    const sum = summaryFromDeal(live.current);
+    if (!sum.name) { toast('Enter the property address'); return; }
+    if (props.some((p, i) => i !== editing && p.name === sum.name)) { toast('That address is already in your portfolio'); return; }
+    const clean: PropertyState = { ...m, ...sum, savedAt: new Date().toISOString() };
+    const was = editing != null ? props[editing]?.name : null;
+    if (user) {
+      (async () => {
+        /* the address is the key, so a changed address is a new row */
+        if (was && was !== clean.name) await cloud.remove(was);
+        await cloud.push(user.id, [clean]);
+      })().catch(() => toast('Saved in this browser. Account sync failed'));
+    }
     setProps(prev => editing != null
       ? prev.map((p, i) => i === editing ? clean : p)
       : [...prev, clean]);
@@ -109,77 +166,25 @@ export default function PortfolioPage() {
     toast(editing != null ? 'Property updated' : `"${clean.name}" added to your portfolio`);
     setEditing(null);
   }
+  /* start a new property from a rental deal saved in the Deal Analyzer */
+  function pickSavedDeal(idx: string) {
+    const d = deals[+idx];
+    if (!d) return;
+    const r = summaryFromDeal(d);
+    startSheet(d);
+    /* until told otherwise: worth what was paid, and the loan not yet paid down */
+    setM(prev => ({ ...prev, value: prev.value || d.prop?.list || d.price, loan: prev.loan || Math.max(0, d.price - r.down) }));
+    toast('Deal loaded. Set today\'s value and loan balance, then save');
+  }
   function removeProp(p: PropertyState) {
     if (!confirm(`Remove "${p.name || 'this property'}" from the portfolio?`)) return;
     setProps(prev => prev.filter(x => x !== p));
+    if (user && p.name) cloud.remove(p.name).catch(() => toast('Removed in this browser. Account sync failed'));
   }
 
-  /* The portfolio lives in this browser only, so a file is how it moves to
-     another browser or gets backed up. */
-  const fileRef = useRef<HTMLInputElement>(null);
-  function exportFile() {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(props, null, 2)], { type: 'application/json' }));
-    const a = document.createElement('a');
-    a.href = url; a.download = 'portfolio.json'; a.click();
-    URL.revokeObjectURL(url);
-  }
-  async function importFile(file: File | undefined) {
-    if (!file) return;
-    try {
-      const data = JSON.parse(await file.text());
-      if (!Array.isArray(data) || !data.length) throw new Error('empty');
-      const next = data.map(migrate).filter(p => p.name);
-      if (!next.length) throw new Error('empty');
-      if (props.length && !confirm(`Replace your ${props.length} propert${props.length === 1 ? 'y' : 'ies'} with the ${next.length} in this file?`)) return;
-      setProps(next);
-      toast(`${next.length} propert${next.length === 1 ? 'y' : 'ies'} imported`);
-    } catch { toast('That file is not a portfolio export'); }
-    finally { if (fileRef.current) fileRef.current.value = ''; }
-  }
-
-  const importDeal = (idx: string) => {
-    const d = deals[+idx];
-    if (!d) return;
-    const downAmt = d.price * (d.downPct || 0) / 100;
-    const loan = Math.max(0, d.price - downAmt - (d.sellerOn ? d.sellerAmt || 0 : 0) - (d.subtoOn ? d.subtoBal || 0 : 0));
-    const closing = d.closingUnit === '%' ? d.price * (d.closing || 0) / 100 : (d.closing || 0);
-    /* tax and insurance are yearly on a deal, in dollars or as a % of the price; older deals may hold a monthly figure */
-    const yearly = (k: 'tax' | 'ins') => {
-      const v = d.expenses?.[k] || 0, u = d.units?.[k];
-      if (u === '%p') return { v: Math.round(d.price * v / 100), unit: 'yr' as const };
-      return { v, unit: u === 'mo' ? 'mo' as const : 'yr' as const };
-    };
-    openModal(null, {
-      ...EMPTY,
-      name: d.name || d.prop?.address || 'Imported deal',
-      price: d.price, value: d.prop?.list || d.price,
-      down: downAmt, other: (d.rehab || 0) + closing,
-      loan, rate: d.rate || 0, pay: monthlyPI(loan, d.rate || 0, d.term || 30),
-      income: { v: d.rent || 0, unit: 'mo' },
-      taxes: yearly('tax'),
-      ins: yearly('ins'),
-    });
-    toast('Deal loaded. Add the remaining operating expenses, then save');
-  };
-
-  /* a money row that can be typed per month or per year */
-  const unitField = (key: UnitKey, label: string, info?: string) => (
-    <Field label={label} info={info}>
-      <div className="flex items-center gap-1.5">
-        <Segmented options={[{ u: 'mo', label: '/mo' }, { u: 'yr', label: '/yr' }]} value={m[key].unit}
-          onChange={u => {
-            const cur = m[key];
-            if (cur.unit !== u && cur.v) setUnitValue(key, { v: u === 'yr' ? Math.round(cur.v * 12) : Math.round(cur.v / 12), unit: u as 'mo' | 'yr' });
-            else setUnitValue(key, { ...cur, unit: u as 'mo' | 'yr' });
-          }} />
-        <NumberField value={m[key].v} onChange={v => setUnitValue(key, { ...m[key], v })} />
-      </div>
-    </Field>
-  );
-  const $ = (k: 'price' | 'value' | 'down' | 'other' | 'loan' | 'pay') => <NumberField value={m[k]} onChange={v => setField(k, v)} />;
-
-  const th = 'px-3 py-2 text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground whitespace-nowrap';
-  const td = 'px-3 py-2.5 text-right tabular-nums whitespace-nowrap';
+  const th = 'px-2 py-2 text-xs font-bold uppercase tracking-[0.08em] text-muted-foreground whitespace-nowrap';
+  const td = 'px-2 py-2.5 text-right tabular-nums whitespace-nowrap';
+  const own = 'text-sm font-semibold text-ink-strong';
   const place = 'inline-grid size-6 place-items-center rounded-full bg-primary-tint text-xs font-bold text-primary-deep';
 
   return (
@@ -187,16 +192,6 @@ export default function PortfolioPage() {
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-ink-strong">Portfolio</h1>
         <div className="flex flex-wrap items-center gap-2">
-          {deals.length > 0 && (
-            <NativeSelect className="w-56" value="" aria-label="Import from a saved deal" onChange={ev => importDeal(ev.target.value)}>
-              <option value="">Import from a saved deal…</option>
-              {deals.map((d, i) => <option key={i} value={i}>{d.name} · {money0(d.price)}</option>)}
-            </NativeSelect>
-          )}
-          <input ref={fileRef} type="file" accept="application/json,.json" className="sr-only" aria-label="Import a portfolio file"
-            onChange={ev => importFile(ev.target.files?.[0])} />
-          <Button variant="ghost" onClick={() => fileRef.current?.click()} title="Load a portfolio file exported from another browser"><Icon name="upload" size={18} />Import</Button>
-          {props.length > 0 && <Button variant="ghost" onClick={exportFile} title="Save your portfolio as a file, to back it up or move it to another browser"><Icon name="download" size={18} />Export</Button>}
           <Button onClick={() => openModal(null)}><Icon name="add" size={18} />Add property</Button>
         </div>
       </div>
@@ -236,29 +231,30 @@ export default function PortfolioPage() {
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <Icon name="home_work" size={28} className="text-muted-foreground" />
             <p className="text-[0.9375rem] text-[#3a4352]">No properties yet.</p>
-            <p className="max-w-sm text-[0.8125rem] text-muted-foreground">Add one by hand{deals.length ? ', or import a deal you saved in the Rental Analyzer' : ''}. Everything stays on this device.</p>
+            <p className="max-w-sm text-[0.8125rem] text-muted-foreground">Add one by hand{deals.length ? ', or start from a deal you saved in the Deal Analyzer' : ''}. Your portfolio is saved to your account.</p>
             <Button className="mt-1" onClick={() => openModal(null)}><Icon name="add" size={18} />Add property</Button>
           </div>
         ) : (
           <div className="-mx-4 overflow-x-auto">
-            <table className="w-full min-w-[820px] text-sm">
+            <table className="w-full min-w-[1000px] text-sm">
               <thead>
                 <tr className="border-b border-line">
                   <th scope="col" className={cn(th, 'w-10 pl-4 text-left')}><span className="sr-only">Rank</span></th>
                   <th scope="col" className={cn(th, 'text-left')}>Property</th>
+                  <th scope="col" className={cn(th, 'text-left')}>Acquired</th>
                   <th scope="col" className={cn(th, 'text-right')}>Value</th>
                   <th scope="col" className={cn(th, 'text-right')}>Loan</th>
+                  <th scope="col" className={cn(th, 'text-right')}>Rate</th>
                   <th scope="col" className={cn(th, 'text-right')}>Equity<InfoTip>Value less the loan, times your ownership share.</InfoTip></th>
                   <th scope="col" className={cn(th, 'text-right')}>Cash flow<InfoTip>Per month, your share, after the loan payment.</InfoTip></th>
                   <th scope="col" className={cn(th, 'text-right')}>CoC<InfoTip>Cash-on-cash: a year of cash flow divided by the cash you put in (down payment plus rehab and closing).</InfoTip></th>
-                  <th scope="col" className={cn(th, 'w-36 text-right')}>ROE<InfoTip>Return on equity: a year of cash flow plus loan paydown, divided by today&apos;s equity. Low ROE on a lot of equity is lazy equity.</InfoTip></th>
+                  <th scope="col" className={cn(th, 'text-right')}>ROE<InfoTip>Return on equity: a year of cash flow plus loan paydown, divided by today&apos;s equity. Low ROE on a lot of equity is lazy equity.</InfoTip></th>
                   <th scope="col" className={cn(th, 'w-20 pr-4')}><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(({ p, x }, i) => {
                   const sub: string[] = [];
-                  if (p.dateAcq) sub.push(`acquired ${p.dateAcq}${isFinite(x.holdYrs) ? ` · ${x.holdYrs.toFixed(1)} yrs` : ''}`);
                   if ((p.ownPct || 100) !== 100) sub.push(`${p.ownPct}% owned`);
                   if (isFinite(x.appr)) sub.push(`${x.appr >= 0 ? 'up' : 'down'} ${Math.abs(x.appr).toFixed(0)}% since purchase`);
                   const low = isLazy(x);
@@ -266,22 +262,19 @@ export default function PortfolioPage() {
                   return (
                     <tr key={i} onClick={edit} className="cursor-pointer border-b border-line/60 last:border-b-0 hover:bg-muted/50">
                       <td className="py-2.5 pl-4 pr-1">{i < PODIUM && isFinite(x.roe) ? <span className={place}>{i + 1}</span> : null}</td>
-                      <th scope="row" className="px-3 py-2.5 text-left font-normal">
-                        <span className="block font-bold text-ink-strong">{p.name || 'Unnamed property'}</span>
+                      <th scope="row" className="px-2 py-2.5 text-left font-normal">
+                        <span className="block whitespace-nowrap font-bold text-ink-strong">{p.name || 'Unnamed property'}</span>
                         {sub.length > 0 && <span className="block text-[0.8125rem] text-muted-foreground">{sub.join(' · ')}</span>}
                       </th>
+                      <td className="whitespace-nowrap px-2 py-2.5 text-left tabular-nums">{p.dateAcq ? dateLabel(p.dateAcq) : '—'}</td>
                       <td className={td}>{money0(p.value || 0)}</td>
                       <td className={td}>{money0(p.loan || 0)}</td>
+                      <td className={td}>{p.loan > 0 && p.rate ? `${+(+p.rate).toFixed(3)}%` : '—'}</td>
                       <td className={cn(td, 'font-semibold', x.equityShare < 0 ? 'text-destructive' : 'text-ink-strong')}>{money(x.equityShare)}</td>
                       <td className={cn(td, 'font-semibold', x.cfShare >= 0 ? 'text-success' : 'text-destructive')}>{money(x.cfShare)}</td>
                       <td className={td}>{isFinite(x.coc) ? pctf(x.coc) : '—'}</td>
                       <td className={cn(td, 'font-bold', low ? 'text-warning' : 'text-ink-strong')}>
                         {isFinite(x.roe) ? pctf(x.roe) : '—'}
-                        {isFinite(x.roe) && (
-                          <span aria-hidden className="mt-1 block h-1 overflow-hidden rounded-full bg-line/70">
-                            <span className={cn('ml-auto block h-full rounded-full', low ? 'bg-warning' : 'bg-primary')} style={{ width: `${Math.max(3, Math.min(100, x.roe / maxRoe * 100))}%` }} />
-                          </span>
-                        )}
                       </td>
                       <td className="py-2.5 pl-1 pr-3 text-right">
                         <span className="inline-flex">
@@ -301,66 +294,56 @@ export default function PortfolioPage() {
         )}
       </Panel>
 
-      {/* ---------- add / edit property popup ---------- */}
+      {/* ---------- add / edit property popup: the rental sheet ---------- */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-3xl">
-          <DialogHeader>
-            <DialogTitle>{editing != null ? `Edit ${props[editing]?.name || 'property'}` : 'Add property'}</DialogTitle>
-            <DialogDescription>The returns on the right update as you type.</DialogDescription>
+        <DialogContent className="flex max-h-[92vh] w-[min(1240px,calc(100vw-2rem))] max-w-none flex-col gap-0 p-0 sm:max-w-none">
+          <DialogHeader className="border-b border-line px-5 py-4">
+            <DialogTitle>{editing != null ? 'Edit property' : 'Add property'}</DialogTitle>
+            <DialogDescription>The same sheet as the Deal Analyzer. The portfolio&apos;s returns come from these numbers.</DialogDescription>
           </DialogHeader>
 
-          <div className="grid items-start gap-x-8 gap-y-2 md:grid-cols-2">
-            <div className="min-w-0">
-              <SectionLabel>Property</SectionLabel>
-              <Field label="Name or address">
-                <Input className="h-[30px] w-48 shrink-0 px-2" value={m.name} placeholder="123 Main St duplex" autoComplete="off"
-                  aria-label="Name or address" onChange={ev => setField('name', ev.target.value)} />
-              </Field>
-              <Field label="Date acquired">
-                <Input type="date" className="h-[30px] w-36 shrink-0 px-2 tabular-nums" value={m.dateAcq} aria-label="Date acquired"
-                  onChange={ev => setField('dateAcq', ev.target.value)} />
-              </Field>
-              <Field label="Ownership" info="Your share. Equity and cash flow on the dashboard are scaled by it.">
-                <NumberField value={m.ownPct} onChange={v => setField('ownPct', v || 100)} fmt="raw" suffix="%" /></Field>
-
-              <SectionLabel>Basis and value</SectionLabel>
-              <Field label="Purchase price">{$('price')}</Field>
-              <Field label="Current market value">{$('value')}</Field>
-              <Field label="Down payment">{$('down')}</Field>
-              <Field label="Additional cash in" info="Rehab, closing costs and anything else you put in. Counts toward cash-on-cash.">{$('other')}</Field>
-
-              <SectionLabel>Financing</SectionLabel>
-              <Field label="Loan balance today">{$('loan')}</Field>
-              <Field label="Interest rate">
-                <NumberField value={m.rate} onChange={v => setField('rate', v)} fmt="raw" suffix="%" /></Field>
-              <Field label="Monthly payment" info="Principal and interest only. Taxes and insurance go on the right.">{$('pay')}</Field>
+          <div className="min-h-0 flex-1 overflow-y-auto bg-background px-5 py-4">
+            <div className="mb-4 grid gap-x-5 gap-y-3 rounded-lg bg-card p-4 shadow-xs sm:grid-cols-2 lg:grid-cols-4">
+              {editing == null && deals.length > 0 && (
+                <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
+                  <span className={own}>Start from a saved deal</span>
+                  <NativeSelect className="max-w-md" value="" onChange={ev => pickSavedDeal(ev.target.value)}>
+                    <option value="">Choose a rental deal from the Deal Analyzer…</option>
+                    {deals.map((d, i) => <option key={i} value={i}>{d.prop?.address || d.name} · {money0(d.price)}</option>)}
+                  </NativeSelect>
+                </label>
+              )}
+              <label className="flex flex-col gap-1">
+                <span className={own}>Date acquired</span>
+                <Input type="date" className="h-9 tabular-nums" value={m.dateAcq} onChange={ev => setField('dateAcq', ev.target.value)} />
+              </label>
+              <div className="flex flex-col gap-1">
+                <span className={own}>Ownership<InfoTip>Your share. Equity and cash flow on the dashboard are scaled by it.</InfoTip></span>
+                <NumberField value={m.ownPct} onChange={v => setField('ownPct', v || 100)} fmt="raw" suffix="%" />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className={own}>Market value today</span>
+                <NumberField value={m.value} onChange={v => setField('value', v)} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className={own}>Loan balance today<InfoTip>What is still owed across every loan on the property.</InfoTip></span>
+                <NumberField value={m.loan} onChange={v => setField('loan', v)} />
+              </div>
             </div>
 
-            <div className="min-w-0">
-              <SectionLabel>Income and expenses</SectionLabel>
-              {unitField('income', 'Gross income')}
-              {unitField('opex', 'Operating expenses', 'Everything except property tax and insurance, which have their own rows.')}
-              {unitField('taxes', 'Property taxes')}
-              {unitField('ins', 'Insurance')}
-
-              <SectionLabel>Returns</SectionLabel>
-              <Field label="Net cash flow / mo"
-                info="Worked out from income less expenses and the loan payment. Type a number to use your own; Auto goes back to the computed one.">
-                <div className="flex items-center gap-1.5">
-                  {m.cfOverride !== null && <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setField('cfOverride', null)}>Auto</Button>}
-                  <NumberField value={m.cfOverride ?? Math.round(mm.cfAuto)} onChange={v => setField('cfOverride', v)} />
-                </div>
-              </Field>
-              <Line label="Cash-on-cash return" value={isFinite(mm.coc) ? pctf(mm.coc) : '—'} tone={mm.coc < 0 ? 'neg' : undefined} />
-              <Line label="Return on equity" value={isFinite(mm.roe) ? pctf(mm.roe) : '—'} tone={mm.roe < 0 ? 'neg' : undefined} />
-              <Line label="Your equity" value={money(mm.equityShare)} tone={mm.equityShare < 0 ? 'neg' : undefined} />
-              <Line label="Appreciation since purchase" value={isFinite(mm.appr) ? pctf(mm.appr, 0) : '—'} tone={mm.appr < 0 ? 'neg' : undefined} />
-            </div>
+            <RentalAnalyzer key={sheet.key} embedded={{ initial: sheet.initial, onChange: d => { live.current = d; bump(n => n + 1); } }} />
           </div>
 
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setModalOpen(false)}>Cancel</Button>
-            <Button onClick={saveModal}>Save property</Button>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3">
+            <p className="text-sm tabular-nums text-muted-foreground">
+              Your equity <b className="text-ink-strong">{money0(mm.equityShare)}</b>
+              <span className="mx-2">·</span>Return on equity <b className="text-ink-strong">{isFinite(mm.roe) ? pctf(mm.roe) : '—'}</b>
+              <span className="mx-2">·</span>Cash-on-cash <b className="text-ink-strong">{isFinite(mm.coc) ? pctf(mm.coc) : '—'}</b>
+            </p>
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setModalOpen(false)}>Cancel</Button>
+              <Button onClick={saveModal}>Save property</Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

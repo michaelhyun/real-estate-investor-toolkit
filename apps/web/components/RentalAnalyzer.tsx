@@ -35,7 +35,7 @@ const cloud = dealStore<DealState>('rental');
 const sowSum = (d: any): number => (d?.sow || []).reduce((t: number, i: any) => t + (i.cost || 0), 0);
 
 /* merge a stored deal/draft into a full DealState with the original fallbacks */
-function normalizeDeal(d: any): DealState {
+export function normalizeDeal(d: any): DealState {
   const base = defaultDealState();
   if (!d || typeof d !== 'object') return base;
   return {
@@ -106,8 +106,15 @@ const RENTCAST_KEY = 'rentcastKey';
    with any other percentage keeps it and shows it as one more choice. */
 const DOWN_CHOICES = [0, 10, 15, 20, 25, 30, 100];   /* 100 is an all-cash purchase */
 
-export function RentalAnalyzer({ modeSwitch }: { modeSwitch?: React.ReactNode }) {
-  const [s, setS] = useState<DealState>(defaultDealState);
+/* `embedded` puts the same sheet inside another page's popup (the Portfolio
+   page edits a property this way). It starts from the deal it is handed and
+   reports every change back; it has no draft, no saved-deal menu, no account
+   sync and no Save, PDF or Reset of its own, because the host owns saving. */
+export function RentalAnalyzer({ modeSwitch, embedded }: {
+  modeSwitch?: React.ReactNode;
+  embedded?: { initial: DealState; onChange: (deal: DealState) => void };
+}) {
+  const [s, setS] = useState<DealState>(() => embedded ? normalizeDeal(embedded.initial) : defaultDealState());
   const [amortOpen, setAmortOpen] = useState(false);
   const [rcKey, setRcKey] = useState('');
   const [factsBusy, setFactsBusy] = useState(false);
@@ -129,6 +136,7 @@ export function RentalAnalyzer({ modeSwitch }: { modeSwitch?: React.ReactNode })
 
   /* ---------- hydrate: draft + saved deals ---------- */
   useEffect(() => {
+    if (embedded) { setHydrated(true); return; }
     const draft = loadJSON<any>(DRAFT_KEY);
     if (draft && isFinite(draft.price)) {
       const d = normalizeDeal(draft);
@@ -145,7 +153,7 @@ export function RentalAnalyzer({ modeSwitch }: { modeSwitch?: React.ReactNode })
      dealsync.ts). After that, saves and deletes mirror up individually. */
   useEffect(() => { if (!user) syncedFor.current = null; }, [user]);
   useEffect(() => {
-    if (!hydrated || !user || syncedFor.current === user.id) return;
+    if (embedded || !hydrated || !user || syncedFor.current === user.id) return;
     syncedFor.current = user.id;
     (async () => {
       try {
@@ -191,7 +199,11 @@ export function RentalAnalyzer({ modeSwitch }: { modeSwitch?: React.ReactNode })
   ].filter(Boolean) as string[];
 
   /* draft persists on every change, like the original calc() */
-  useEffect(() => { if (hydrated) saveJSON(DRAFT_KEY, eff); }, [eff, hydrated]);
+  useEffect(() => {
+    if (!hydrated) return;
+    if (embedded) embedded.onChange(eff); else saveJSON(DRAFT_KEY, eff);
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [eff, hydrated]);
 
   const set = <K extends keyof DealState>(k: K, v: DealState[K]) => setS(prev => ({ ...prev, [k]: v }));
   const setProp = (k: keyof DealState['prop'], v: any) => setS(prev => ({ ...prev, prop: { ...prev.prop, [k]: v } }));
@@ -412,6 +424,7 @@ export function RentalAnalyzer({ modeSwitch }: { modeSwitch?: React.ReactNode })
               <AddressInput value={s.prop.address} onChange={setAddress} onPick={pickAddress}
                 placeholder="Property address — start typing to search" />
             </div>
+            {!embedded && (
             <Popover open={menuOpen} onOpenChange={setMenuOpen}>
               <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label="Switch deal" title="Switch deal" />}>
                 <Icon name="expand_more" size={22} />
@@ -441,13 +454,16 @@ export function RentalAnalyzer({ modeSwitch }: { modeSwitch?: React.ReactNode })
                 })}
               </PopoverContent>
             </Popover>
+            )}
           </div>
+          {!embedded && (
           <div className="flex shrink-0 flex-wrap items-center gap-2 print:hidden">
             {modeSwitch}
             <Button variant="outline" onClick={pdf} title="Open a print-ready deal report — choose “Save as PDF” in the print dialog"><Icon name="download" size={18} />PDF</Button>
             <Button onClick={saveDeal}>Save deal</Button>
             <Button variant="ghost" onClick={reset}>Reset</Button>
           </div>
+          )}
         </div>
 
         {/* One line of facts, read like a listing. Editing lives behind one button. */}
