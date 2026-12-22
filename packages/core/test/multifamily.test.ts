@@ -163,7 +163,7 @@ describe('who gets what', () => {
   });
 
   it('charges a losing year to the investors instead of hiding it', () => {
-    const bad = computeMf(plain({ mode: 'syndication', vacancy: flat(42) }));
+    const bad = computeMf(plain({ mode: 'syndication', vacancy: flat(48) }));
     expect(bad.years[0].cashFlow).toBeLessThan(0);
     expect(bad.lp!.yearly[0]).toBeCloseTo(bad.years[0].cashFlow, 6);
     expect(bad.lp!.irr).toBeCloseTo(bad.deal.irr, 6);
