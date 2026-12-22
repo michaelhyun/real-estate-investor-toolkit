@@ -27,7 +27,7 @@ export function UnderwritingTab(x: Sheet) {
       <div className="grid min-w-0 gap-3">
         <Property {...x} />
         <Loan {...x} />
-        <Fees {...x} />
+        {x.d.mode !== 'solo' && <Fees {...x} />}
         <Costs {...x} />
       </div>
       <div className="grid min-w-0 gap-3">
@@ -102,20 +102,17 @@ function Loan({ d, r, set }: Sheet) {
 }
 
 function Fees(x: Sheet) {
-  const { d, r, set } = x, t = termsOf(d), partners = d.mode !== 'solo';
+  const { d, r, set } = x, t = termsOf(d);
   return (
     <Card title="Sponsor fees" right="Synced everywhere">
       <Rows>
-        {partners && <AmtRow label="Acquisition fee" value={t.acquisition} base={r.price} onChange={a => setTerm(x, { acquisition: a })} />}
+        <AmtRow label="Acquisition fee" value={t.acquisition} base={r.price} onChange={a => setTerm(x, { acquisition: a })} />
         <AmtRow label="Guarantor fee" value={d.guarantor} base={r.loan} onChange={a => set('guarantor', a)} />
-        {partners && <>
-          <AmtRow label="Organization and due diligence fee" value={t.organization} base={r.price} onChange={a => setTerm(x, { organization: a })} />
-          <NumRow label="Asset mgmt. fee, Year 1" name="Asset management fee, % of income" value={t.assetMgmt} unit="%" amount={usd(r.years[0].assetMgmt)} onChange={n => setTerm(x, { assetMgmt: n })} />
-          <AmtRow label="Disposition fee" value={t.disposition} base={r.salePrice} onChange={a => setTerm(x, { disposition: a })} />
-        </>}
+        <AmtRow label="Organization and due diligence fee" value={t.organization} base={r.price} onChange={a => setTerm(x, { organization: a })} />
+        <NumRow label="Asset mgmt. fee, Year 1" name="Asset management fee, % of income" value={t.assetMgmt} unit="%" amount={usd(r.years[0].assetMgmt)} onChange={n => setTerm(x, { assetMgmt: n })} />
+        <AmtRow label="Disposition fee" value={t.disposition} base={r.salePrice} onChange={a => setTerm(x, { disposition: a })} />
         <SumRow tone="total" label="Total over five years" value={usd(r.sponsorFeesTotal)} />
       </Rows>
-      {!partners && <Foot className="text-xs">The other sponsor fees apply only in a JV or Syndication.</Foot>}
     </Card>
   );
 }
@@ -128,7 +125,7 @@ function Costs({ d, r, set, go }: Sheet) {
       <Rows>
         <SumRow label="Purchase price" value={usd(r.price)} />
         <GroupRow>Closing costs</GroupRow>
-        <SumRow tone="light" label="Sponsor fees at closing" value={usd(r.sponsorFeesAtClosing)} />
+        {d.mode !== 'solo' && <SumRow tone="light" label="Sponsor fees at closing" value={usd(r.sponsorFeesAtClosing)} />}
         <NumRow label="Loan points" value={d.points} unit="%" amount={usd(r.closing.points)} onChange={n => set('points', n)} />
         {amt('legal', 'Legal')}{amt('appraisal', 'Appraisal')}{amt('title', 'Title')}{amt('dueDiligence', 'Due diligence')}
         {amt('transferTax', 'Transfer and mortgage taxes')}{amt('otherClosing', 'Other closing costs')}

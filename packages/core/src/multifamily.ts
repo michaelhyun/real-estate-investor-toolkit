@@ -675,7 +675,7 @@ function runAt(d: MfDeal, pre: ReturnType<typeof prepare>, price: number): MfRes
   /* ---- what it takes to buy it ---- */
   const loan = n1.amount;
   const closing: Record<MfClosingCost, number> = {
-    acquisition: partners ? of(terms.acquisition, price) : 0, guarantor: of(d.guarantor, loan), organization: partners ? of(terms.organization, price) : 0,
+    acquisition: partners ? of(terms.acquisition, price) : 0, guarantor: partners ? of(d.guarantor, loan) : 0, organization: partners ? of(terms.organization, price) : 0,
     points: loan * d.points / 100, legal: of(d.legal, price), appraisal: of(d.appraisal, price), title: of(d.title, price),
     dueDiligence: of(d.dueDiligence, price), transferTax: of(d.transferTax, price), otherClosing: of(d.otherClosing, price),
   };

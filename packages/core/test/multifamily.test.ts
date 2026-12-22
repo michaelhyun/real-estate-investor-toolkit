@@ -171,6 +171,11 @@ describe('who gets what', () => {
 
   it('charges no sponsor fees when you go solo', () => {
     expect(computeMf(plain()).sponsorFeesTotal).toBe(0);
+    /* a guarantor fee typed before switching to solo stays saved but is not charged */
+    const d = { ...plain(), guarantor: { v: 1, u: '%' as const } }, solo = computeMf(d);
+    expect(solo.closing.guarantor).toBe(0);
+    expect(solo.cashNeeded).toBeCloseTo(computeMf(plain()).cashNeeded, 6);
+    expect(computeMf({ ...d, mode: 'syndication' }).closing.guarantor).toBeGreaterThan(0);
   });
 });
 
