@@ -10,3 +10,4 @@ export * from './market';
 export * from './listings';
 export * from './taxTables';
 export * from './tax';
+export * from './multifamily';
