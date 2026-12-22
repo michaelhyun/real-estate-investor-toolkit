@@ -190,3 +190,39 @@
     @apply font-sans;
   }
 }
+
+/* The multifamily sale slider: a thin line in a row of numbers. Unlayered, so
+   legacy.css can't restyle it. */
+input[type="range"].mf-range {
+  appearance: none;
+  height: 20px;
+  background: linear-gradient(#c5c9d0, #c5c9d0) center / 100% 2px no-repeat;
+  cursor: pointer;
+}
+input[type="range"].mf-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 50%;
+  background: #7b8494;
+}
+input[type="range"].mf-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: #7b8494;
+}
+input[type="range"].mf-range:hover::-webkit-slider-thumb, input[type="range"].mf-range:focus-visible::-webkit-slider-thumb {
+  background: var(--primary);
+}
+input[type="range"].mf-range:hover::-moz-range-thumb, input[type="range"].mf-range:focus-visible::-moz-range-thumb {
+  background: var(--primary);
+}
+@media (pointer: coarse) {
+  input[type="range"].mf-range { height: 36px; }
+  input[type="range"].mf-range::-webkit-slider-thumb { width: 22px; height: 22px; }
+  input[type="range"].mf-range::-moz-range-thumb { width: 22px; height: 22px; }
+}

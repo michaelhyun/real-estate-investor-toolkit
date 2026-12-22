@@ -1,6 +1,6 @@
 'use client';
 
-/* The Rental / Flip switch in the Deal Analyzer's header row: a small track
+/* The Rental / Flip switch in the Residential Underwriter's header row: a small track
    with a pill that slides to the chosen side. The two calculators are separate
    components, so the switch is drawn afresh after every change; it remembers
    where the pill last sat and slides from there, so the move still reads as one

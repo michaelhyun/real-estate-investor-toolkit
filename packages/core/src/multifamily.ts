@@ -474,9 +474,9 @@ export function mfRenovations(d: MfDeal): MfReno {
     addedRent: sum(rows.map(r => r.addedRent)), lastBack: backs.length ? Math.max(...backs) : null, growth, scheduledRent: monthlyRent * 12 };
 }
 
-/** Sets every planned row to start in month 1 and finish starting within `years`. */
+/** Sets every row with planned units to start in month 1 and finish starting within `years`. */
 export function mfSpread(d: MfDeal, years: number): MfDeal {
-  return { ...d, buildings: d.buildings.map(b => ({ ...b, types: b.types.map(t => t.plan ? {
+  return { ...d, buildings: d.buildings.map(b => ({ ...b, types: b.types.map(t => t.plan?.units ? {
     ...t, plan: { ...t.plan, startMonth: 1, unitsPerMonth: Math.max(0.05, Math.round(t.plan.units / (12 * years) * 100) / 100) } } : t) })) };
 }
 
@@ -787,5 +787,8 @@ export function mfLimits(d: MfDeal, t: MfTargets): MfLimits {
   return { by, most: by[limitedBy], limitedBy };
 }
 
-/** Enough entered for the results to mean something. */
-export const mfReady = (r: MfResult): boolean => r.price > 0 && r.values.gsr > 0 && r.years[0].totalExpenses > 0;
+/** Rents and at least one real expense are in, so a price can be worked out. */
+export const mfHasData = (r: MfResult): boolean =>
+  r.values.gsr > 0 && [...Object.values(r.values.expenses), ...r.values.custom].some(v => v > 0);
+/** ...and there is a price to test. */
+export const mfReady = (r: MfResult): boolean => r.price > 0 && mfHasData(r);

@@ -183,7 +183,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </div>
           </div>
         </header>
-        <main className="mx-auto w-full max-w-[1240px] px-4 py-5 min-[900px]:mx-0 min-[900px]:px-10 min-[900px]:py-8">{children}</main>
+        {/* the multifamily sheet has ten-column tables, so it gets the full width */}
+        <main className={pathname.startsWith('/multifamily')
+          ? 'w-full max-w-[1680px] px-4 py-4 min-[900px]:px-5 min-[900px]:py-[18px]'
+          : 'mx-auto w-full max-w-[1240px] px-4 py-5 min-[900px]:mx-0 min-[900px]:px-10 min-[900px]:py-8'}>{children}</main>
       </div>
     </div>
   );

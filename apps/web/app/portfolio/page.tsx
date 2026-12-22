@@ -6,11 +6,11 @@
    Four headline figures, then one table that is also the leaderboard: rows
    are ranked and the top three are numbered.
 
-   Adding or editing a property happens in a popup that is the Deal Analyzer's
+   Adding or editing a property happens in a popup that is the Residential Underwriter's
    rental sheet, so cash flow and cash-on-cash come from the same itemized
    underwriting. Above the sheet sit the four things only the portfolio knows:
    date acquired, ownership share, today's value and today's loan balance. A
-   new property can start from a rental deal saved in the Deal Analyzer. */
+   new property can start from a rental deal saved in the Residential Underwriter. */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -166,7 +166,7 @@ export default function PortfolioPage() {
     toast(editing != null ? 'Property updated' : `"${clean.name}" added to your portfolio`);
     setEditing(null);
   }
-  /* start a new property from a rental deal saved in the Deal Analyzer */
+  /* start a new property from a rental deal saved in the Residential Underwriter */
   function pickSavedDeal(idx: string) {
     const d = deals[+idx];
     if (!d) return;
@@ -231,7 +231,7 @@ export default function PortfolioPage() {
           <div className="flex flex-col items-center gap-2 py-8 text-center">
             <Icon name="home_work" size={28} className="text-muted-foreground" />
             <p className="text-[0.9375rem] text-[#3a4352]">No properties yet.</p>
-            <p className="max-w-sm text-[0.8125rem] text-muted-foreground">Add one by hand{deals.length ? ', or start from a deal you saved in the Deal Analyzer' : ''}. Your portfolio is saved to your account.</p>
+            <p className="max-w-sm text-[0.8125rem] text-muted-foreground">Add one by hand{deals.length ? ', or start from a deal you saved in the Residential Underwriter' : ''}. Your portfolio is saved to your account.</p>
             <Button className="mt-1" onClick={() => openModal(null)}><Icon name="add" size={18} />Add property</Button>
           </div>
         ) : (
@@ -299,7 +299,7 @@ export default function PortfolioPage() {
         <DialogContent className="flex max-h-[92vh] w-[min(1240px,calc(100vw-2rem))] max-w-none flex-col gap-0 p-0 sm:max-w-none">
           <DialogHeader className="border-b border-line px-5 py-4">
             <DialogTitle>{editing != null ? 'Edit property' : 'Add property'}</DialogTitle>
-            <DialogDescription>The same sheet as the Deal Analyzer. The portfolio&apos;s returns come from these numbers.</DialogDescription>
+            <DialogDescription>The same sheet as the Residential Underwriter. The portfolio&apos;s returns come from these numbers.</DialogDescription>
           </DialogHeader>
 
           <div className="min-h-0 flex-1 overflow-y-auto bg-background px-5 py-4">
@@ -308,7 +308,7 @@ export default function PortfolioPage() {
                 <label className="flex flex-col gap-1 sm:col-span-2 lg:col-span-4">
                   <span className={own}>Start from a saved deal</span>
                   <NativeSelect className="max-w-md" value="" onChange={ev => pickSavedDeal(ev.target.value)}>
-                    <option value="">Choose a rental deal from the Deal Analyzer…</option>
+                    <option value="">Choose a rental deal from the Residential Underwriter…</option>
                     {deals.map((d, i) => <option key={i} value={i}>{d.prop?.address || d.name} · {money0(d.price)}</option>)}
                   </NativeSelect>
                 </label>

@@ -80,3 +80,61 @@ drop trigger if exists deals_touch_updated_at on public.deals;
 create trigger deals_touch_updated_at
   before update on public.deals
   for each row execute function public.touch_updated_at();
+
+-- ---------------------------------------------------------------------------
+-- Multifamily Underwriter.
+--
+-- Its deals get their own table because they are keyed by id, not by name: two
+-- deals may share a name, and Claude writes to them as well as the page. The
+-- id is made by whoever creates the deal and is the same inside `data`.
+-- `data` never holds tenant names; the app drops them before saving.
+-- ---------------------------------------------------------------------------
+create table if not exists public.multifamily_deals (
+  id          uuid primary key,
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  name        text not null default '',
+  data        jsonb not null,
+  updated_at  timestamptz not null default now(),
+  created_at  timestamptz not null default now()
+);
+create index if not exists multifamily_deals_user_idx on public.multifamily_deals (user_id, updated_at desc);
+
+-- One row of page settings per user: the targets every deal is tested against.
+create table if not exists public.multifamily_settings (
+  user_id     uuid primary key references auth.users (id) on delete cascade,
+  data        jsonb not null,
+  updated_at  timestamptz not null default now()
+);
+
+alter table public.multifamily_deals    enable row level security;
+alter table public.multifamily_settings enable row level security;
+
+drop policy if exists "multifamily_deals: own rows"    on public.multifamily_deals;
+drop policy if exists "multifamily_settings: own rows" on public.multifamily_settings;
+create policy "multifamily_deals: own rows"    on public.multifamily_deals
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+create policy "multifamily_settings: own rows" on public.multifamily_settings
+  for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+grant select, insert, update, delete on public.multifamily_deals, public.multifamily_settings to authenticated;
+
+drop trigger if exists multifamily_deals_touch_updated_at on public.multifamily_deals;
+create trigger multifamily_deals_touch_updated_at
+  before update on public.multifamily_deals
+  for each row execute function public.touch_updated_at();
+drop trigger if exists multifamily_settings_touch_updated_at on public.multifamily_settings;
+create trigger multifamily_settings_touch_updated_at
+  before update on public.multifamily_settings
+  for each row execute function public.touch_updated_at();
+
+-- One photo per deal, in a private bucket. Files live under the owner's id
+-- (<user id>/<deal id>/<time>.jpg), and the page shows them by signed link.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('deal-photos', 'deal-photos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "deal-photos: own files" on storage.objects;
+create policy "deal-photos: own files" on storage.objects
+  for all to authenticated
+  using (bucket_id = 'deal-photos' and (storage.foldername(name))[1] = auth.uid()::text)
+  with check (bucket_id = 'deal-photos' and (storage.foldername(name))[1] = auth.uid()::text);

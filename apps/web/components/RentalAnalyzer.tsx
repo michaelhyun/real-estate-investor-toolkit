@@ -1,6 +1,6 @@
 'use client';
 
-/* Rental Property Analyzer, shown on the Deal Analyzer page — React port of rental.html. Math in @reit/core;
+/* Rental Property Analyzer, shown on the Residential Underwriter page — React port of rental.html. Math in @reit/core;
    storage keys unchanged (rentalDeals.v3, rentalCalc.draft.v3). The Sales
    Comps / Rental Comps / CapEx / Neighborhood tabs are "coming soon": their
    data still round-trips through save/load untouched, so nothing saved in the

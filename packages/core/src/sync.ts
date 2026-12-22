@@ -18,6 +18,8 @@ export interface SyncableDeal {
 }
 
 export interface RemoteDealRecord<T extends SyncableDeal = SyncableDeal> {
+  /** set by tools that save under an id instead of the name */
+  id?: string;
   name: string;
   data: T;
   updated_at: string;
@@ -40,22 +42,27 @@ function stamp(deal: SyncableDeal | undefined, fallback?: string): number {
   return Number.isNaN(f) ? 0 : f;
 }
 
+type Keyed = { id?: string; name: string };
+export const byName = (d: Keyed): string => d.name;
+/** For tools whose deals carry an id, so two deals can share a name. */
+export const byId = (d: Keyed): string => d.id ?? d.name;
+
 export function mergeDeals<T extends SyncableDeal>(
-  local: T[], remote: RemoteDealRecord<T>[],
+  local: T[], remote: RemoteDealRecord<T>[], key: (d: Keyed) => string = byName,
 ): MergeResult<T> {
   const merged: T[] = [];
   const toPush: T[] = [];
-  const remoteByName = new Map(remote.map(r => [r.name, r]));
-  const localNames = new Set(local.map(d => d.name));
+  const remoteByKey = new Map(remote.map(r => [key(r), r]));
+  const localKeys = new Set(local.map(key));
 
   for (const l of local) {
-    const r = remoteByName.get(l.name);
+    const r = remoteByKey.get(key(l));
     if (!r) { merged.push(l); toPush.push(l); continue; }
     /* ties go to the remote copy — re-pushing an identical deal is pure noise */
     if (stamp(l) > stamp(r.data, r.updated_at)) { merged.push(l); toPush.push(l); }
     else merged.push(r.data);
   }
-  for (const r of remote) if (!localNames.has(r.name)) merged.push(r.data);
+  for (const r of remote) if (!localKeys.has(key(r))) merged.push(r.data);
 
   return { merged, toPush };
 }

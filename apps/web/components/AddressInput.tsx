@@ -60,7 +60,7 @@ function toSuggestion(f: any, i: number): Suggestion | null {
 }
 
 export function AddressInput({
-  value, onChange, onPick, placeholder,
+  value, onChange, onPick, placeholder, className, label = 'Property address',
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -68,6 +68,9 @@ export function AddressInput({
       act on a confirmed address (for example, look the property up). */
   onPick?: (v: string) => void;
   placeholder?: string;
+  /** Replaces the page-title look, for an address that is not the title. */
+  className?: string;
+  label?: string;
 }) {
   const [items, setItems] = useState<Suggestion[]>([]);
   const [open, setOpen] = useState(false);
@@ -139,11 +142,11 @@ export function AddressInput({
   return (
     <div className="relative" ref={wrapRef}>
       <input
-        className="-ml-2 w-[calc(100%+0.5rem)] truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-ink-strong outline-none transition-colors placeholder:font-semibold placeholder:text-muted-foreground hover:border-line focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary max-[640px]:text-[1.375rem]"
+        className={className ?? "-ml-2 w-[calc(100%+0.5rem)] truncate rounded-md border border-transparent bg-transparent px-2 py-1 text-[1.75rem] font-extrabold leading-tight tracking-[-0.015em] text-ink-strong outline-none transition-colors placeholder:font-semibold placeholder:text-muted-foreground hover:border-line focus:border-primary focus:bg-card focus:ring-1 focus:ring-primary max-[640px]:text-[1.375rem]"}
         type="text"
         value={value}
         placeholder={placeholder}
-        aria-label="Property address"
+        aria-label={label}
         role="combobox"
         aria-controls={listId}
         aria-activedescendant={open && active >= 0 ? `${listId}-${active}` : undefined}

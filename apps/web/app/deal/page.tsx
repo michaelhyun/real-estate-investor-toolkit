@@ -1,6 +1,6 @@
 'use client';
 
-/* Deal Analyzer: the rental and flip calculators on one page, with a switch
+/* Residential Underwriter: the rental and flip calculators on one page, with a switch
    between them in the header row. Each keeps its own inputs, draft and saved deals, so flipping
    the switch never loses work. The choice is remembered in this browser and
    can be set by a link (?mode=flip). */

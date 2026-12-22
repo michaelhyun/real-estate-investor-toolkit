@@ -9,11 +9,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { AmortizationCharts, AmortTable } from './AmortizationCharts';
 
 export function AmortizationDialog({
-  open, onOpenChange, data, notes,
+  open, onOpenChange, data, notes, children,
 }: {
   open: boolean; onOpenChange: (o: boolean) => void; data: AmortResult;
   /** One line per note, e.g. "Bank loan $200,000 at 7% for 30 yrs". */
   notes: string[];
+  /** Shown under the title, e.g. a switch between two loans. */
+  children?: React.ReactNode;
 }) {
   const { years, startBalance, totalInterest, balloon } = data;
   const n = years.length;
@@ -26,6 +28,7 @@ export function AmortizationDialog({
           <DialogTitle>Loan amortization</DialogTitle>
           <DialogDescription>{notes.join(' · ')}</DialogDescription>
         </DialogHeader>
+        {children}
 
         {n === 0 ? <p className="text-muted-foreground">There is no loan in this deal to amortize.</p> : (
           <>

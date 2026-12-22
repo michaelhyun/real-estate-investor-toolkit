@@ -2,7 +2,7 @@
    lose a deal, so they're written as "nothing disappears" assertions. */
 
 import { describe, it, expect } from 'vitest';
-import { mergeDeals, type RemoteDealRecord } from '../src/sync';
+import { byId, mergeDeals, type RemoteDealRecord } from '../src/sync';
 import { defaultDealState, type DealState } from '../src/rental';
 
 const deal = (name: string, savedAt?: string, price = 100000): DealState =>
@@ -86,6 +86,14 @@ describe('mergeDeals', () => {
     const { merged } = mergeDeals(local, remote);
     expect(names(merged)).toEqual(['A', 'B', 'C']);
     expect(new Set(merged.map(d => d.name)).size).toBe(merged.length);
+  });
+
+  it('keeps two deals with the same name apart when they are matched by id', () => {
+    const one = { id: '1', name: 'Oak', savedAt: '2026-01-01T00:00:00.000Z' }, two = { ...one, id: '2' };
+    const newer = { ...two, savedAt: '2026-02-01T00:00:00.000Z' };
+    const { merged, toPush } = mergeDeals([one, two], [{ id: '2', name: 'Oak', data: newer, updated_at: '' }], byId);
+    expect(merged).toEqual([one, newer]);
+    expect(toPush).toEqual([one]);
   });
 
   it('two empty sides are a no-op', () => {

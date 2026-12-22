@@ -22,7 +22,7 @@ export interface PropertyState {
   taxes: UnitValue;
   ins: UnitValue;
   cfOverride: number | null;
-  /** The full underwriting behind the summary figures above, as a Deal Analyzer
+  /** The full underwriting behind the summary figures above, as a Residential Underwriter
       rental sheet. When present, those figures were worked out from it. */
   uw?: DealState;
   /** When it was last saved; account sync keeps the newer of two copies. */
@@ -72,7 +72,7 @@ export function metrics(p: PropertyState, now: number): PropertyMetrics {
 
 /* ---------- a property and its underwriting ----------
    The portfolio keeps a short summary per property (the fields above). The
-   popup that edits one is the Deal Analyzer's rental sheet, so the summary is
+   popup that edits one is the Residential Underwriter's rental sheet, so the summary is
    worked out from that sheet, and a property entered before the sheet existed
    is turned into one the first time it is opened. */
 
