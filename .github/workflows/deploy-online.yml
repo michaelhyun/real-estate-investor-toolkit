@@ -1,0 +1,27 @@
+name: Deploy online connection
+
+# By hand only. Needs the SUPABASE_ACCESS_TOKEN secret; see docs/online-connection.md.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build and test
+        run: npm run test:mcp
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - run: supabase functions deploy toolkit-mcp --use-api --project-ref mzcnzzmnhqxnkaqlveke
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}

@@ -114,6 +114,8 @@ export interface MfDeal {
   name: string;
   savedAt?: string;
   savedBy?: 'you' | 'claude';
+  /** a fingerprint of each value Claude filled in, by field. See mfFill.ts. */
+  filled?: Record<string, string>;
   /** a path in private storage, or a data URL when there is no account */
   photo?: string;
   addresses: string[];
@@ -188,6 +190,12 @@ export const MF_TARGETS: MfTargets = {
   coc: { value: 5, required: false },
   irr: { value: 15, required: true },
 };
+
+/** Fills the gaps in stored targets. */
+export const normalizeMfTargets = (x: any): MfTargets => Object.fromEntries((['dscr', 'coc', 'irr'] as const).map(k => [k, {
+  value: isFinite(x?.[k]?.value) ? Number(x[k].value) : MF_TARGETS[k].value,
+  required: typeof x?.[k]?.required === 'boolean' ? x[k].required : MF_TARGETS[k].required,
+}])) as unknown as MfTargets;
 
 /* =============================================================== defaults */
 
@@ -277,6 +285,7 @@ export function normalizeMfDeal(x: unknown): MfDeal {
     id: str(x.id) || b.id, name: str(x.name), yearBuilt: str(x.yearBuilt), notes: str(x.notes),
     rentRollDate: str(x.rentRollDate), t12Period: str(x.t12Period),
     ...(str(x.savedAt) ? { savedAt: x.savedAt } : {}), ...(x.savedBy === 'claude' || x.savedBy === 'you' ? { savedBy: x.savedBy } : {}),
+    ...(isObj(x.filled) ? { filled: Object.fromEntries(Object.entries(x.filled).filter(e => typeof e[1] === 'string')) } : {}),
     ...(str(x.photo) ? { photo: x.photo } : {}),
     addresses: Array.isArray(x.addresses) && x.addresses.length ? x.addresses.map(str) : b.addresses,
     mode: x.mode === 'solo' || x.mode === 'jv' ? x.mode : 'syndication',

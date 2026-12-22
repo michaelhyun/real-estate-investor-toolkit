@@ -116,6 +116,27 @@ create policy "multifamily_deals: own rows"    on public.multifamily_deals
 create policy "multifamily_settings: own rows" on public.multifamily_settings
   for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+-- A connected app (Claude, through the online connection) signs in with a
+-- token that carries a client_id; the website's own token has none. An app may
+-- read and fill in multifamily deals and read the targets. These rules narrow
+-- the ones above: it cannot delete a deal, change the targets, or reach the
+-- Rental, Flip and Portfolio data or the photos.
+create or replace function public.is_connected_app()
+returns boolean language sql stable set search_path = '' as $$
+  select coalesce(auth.jwt() ->> 'client_id', '') <> ''
+$$;
+
+drop policy if exists "multifamily_deals: no delete by apps"     on public.multifamily_deals;
+drop policy if exists "multifamily_settings: no insert by apps"  on public.multifamily_settings;
+drop policy if exists "multifamily_settings: no update by apps"  on public.multifamily_settings;
+drop policy if exists "multifamily_settings: no delete by apps"  on public.multifamily_settings;
+drop policy if exists "deals: website only"                      on public.deals;
+create policy "multifamily_deals: no delete by apps"    on public.multifamily_deals    as restrictive for delete using (not public.is_connected_app());
+create policy "multifamily_settings: no insert by apps" on public.multifamily_settings as restrictive for insert with check (not public.is_connected_app());
+create policy "multifamily_settings: no update by apps" on public.multifamily_settings as restrictive for update using (not public.is_connected_app());
+create policy "multifamily_settings: no delete by apps" on public.multifamily_settings as restrictive for delete using (not public.is_connected_app());
+create policy "deals: website only"                     on public.deals                as restrictive for all    using (not public.is_connected_app());
+
 grant select, insert, update, delete on public.multifamily_deals, public.multifamily_settings to authenticated;
 
 drop trigger if exists multifamily_deals_touch_updated_at on public.multifamily_deals;
@@ -136,5 +157,5 @@ on conflict (id) do update set public = false, file_size_limit = excluded.file_s
 drop policy if exists "deal-photos: own files" on storage.objects;
 create policy "deal-photos: own files" on storage.objects
   for all to authenticated
-  using (bucket_id = 'deal-photos' and (storage.foldername(name))[1] = auth.uid()::text)
-  with check (bucket_id = 'deal-photos' and (storage.foldername(name))[1] = auth.uid()::text);
+  using (bucket_id = 'deal-photos' and (storage.foldername(name))[1] = auth.uid()::text and not public.is_connected_app())
+  with check (bucket_id = 'deal-photos' and (storage.foldername(name))[1] = auth.uid()::text and not public.is_connected_app());

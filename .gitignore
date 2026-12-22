@@ -9,3 +9,4 @@ dist/
 
 # built by packages/mcp/build.mjs
 apps/web/public/mcp/
+supabase/functions/toolkit-mcp/index.js

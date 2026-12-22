@@ -2,7 +2,8 @@
 
 /* Settings: connect an AI agent to the toolkit.
 
-   The toolkit ships an MCP server: one file that runs on your own computer
+   Two ways. The online connection (ConnectOnline) lets Claude fill in
+   multifamily deals. The toolkit also ships an MCP server: one file that runs on your own computer
    and gives an agent (Claude, Cursor, anything that speaks MCP) the same
    calculators this site runs. This page is the download and the setup steps
    for each client. */
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Icon } from '../../components/Icon';
 import { toast } from '../../components/toast';
+import { ConnectOnline } from '../../components/ConnectOnline';
 
 const FILE = 'investor-toolkit-mcp.mjs';
 const DOWNLOAD = `/mcp/${FILE}`;
@@ -76,7 +78,8 @@ export default function SettingsPage() {
       </div>
 
       <div className="flex flex-col gap-4">
-        <Panel title="Use the toolkit from an AI agent">
+        <ConnectOnline step={Step} code={Code} />
+        <Panel title="Use the calculators from an AI agent">
           <p className="text-[0.9375rem] leading-snug text-[#3a4352]">
             The toolkit comes with an MCP server: one small file that runs on your own computer and gives an agent
             the same calculators as this site. Ask it to underwrite a rental or price a sale, and it gets this

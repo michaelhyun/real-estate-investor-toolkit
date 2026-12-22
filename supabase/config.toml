@@ -1,0 +1,8 @@
+# Settings for `supabase functions deploy`. Everything else is set in the
+# Supabase dashboard; see docs/online-connection.md.
+
+[functions.toolkit-mcp]
+# The function answers a signed-out request itself, with the pointer Claude
+# needs to start sign-in, so Supabase must let that request through.
+verify_jwt = false
+entrypoint = "./functions/toolkit-mcp/index.js"

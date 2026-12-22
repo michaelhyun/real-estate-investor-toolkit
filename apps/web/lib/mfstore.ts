@@ -4,7 +4,7 @@
    a name. Edits are kept as a draft until Save, and each save checks that
    nobody else (Claude, or another device) saved in between. */
 
-import { MF_TARGETS, byId, mergeDeals, normalizeMfDeal, type MfDeal, type MfTargets, type RemoteDealRecord } from '@reit/core';
+import { byId, mergeDeals, normalizeMfDeal, normalizeMfTargets, type MfDeal, type MfTargets, type RemoteDealRecord } from '@reit/core';
 import { loadJSON, saveJSON } from '../components/ui';
 import { supabase } from './supabase';
 
@@ -141,17 +141,12 @@ export async function photoUrls(photos: string[]): Promise<Record<string, string
 }
 
 /* ---------- targets ---------- */
-const asTargets = (x: any): MfTargets => Object.fromEntries((['dscr', 'coc', 'irr'] as const).map(k => [k, {
-  value: isFinite(x?.[k]?.value) ? Number(x[k].value) : MF_TARGETS[k].value,
-  required: typeof x?.[k]?.required === 'boolean' ? x[k].required : MF_TARGETS[k].required,
-}])) as unknown as MfTargets;
-
-export const loadTargets = (): MfTargets => asTargets(loadJSON(TARGET_KEY));
+export const loadTargets = (): MfTargets => normalizeMfTargets(loadJSON(TARGET_KEY));
 export async function fetchTargets(): Promise<MfTargets | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.from('multifamily_settings').select('data').maybeSingle();
   if (error || !data) return null;
-  const t = asTargets((data.data as any)?.targets);
+  const t = normalizeMfTargets((data.data as any)?.targets);
   saveJSON(TARGET_KEY, t);
   return t;
 }
