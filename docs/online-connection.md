@@ -10,8 +10,9 @@ site.
 1. **Database.** Run `supabase/schema.sql` in the Supabase SQL editor. It is
    safe to run again.
 2. **Site.** Merge to `main`, which puts the approval page live.
-3. **Function.** Add a `SUPABASE_ACCESS_TOKEN` secret to the GitHub repository,
-   then run the "Deploy online connection" workflow. Or, signed in to the
+3. **Function.** First deployed on December 22, 2026 from the
+   `online-connection-build` branch, pinned to a commit. To update it, add a
+   `SUPABASE_ACCESS_TOKEN` secret to the GitHub repository, then run the "Deploy online connection" workflow. Or, signed in to the
    Supabase CLI: `npm run build:mcp && npx supabase functions deploy toolkit-mcp
    --use-api --project-ref <ref>`.
 4. **Sign-in.** In Supabase, open Authentication, then OAuth Server. Switch it
